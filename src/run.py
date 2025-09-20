@@ -105,6 +105,9 @@ def create_app():
 
     logger.info("⚡ Importando enhanced_workflow...")
     from routes.enhanced_workflow import enhanced_workflow_bp
+    
+    logger.info("💾 Importando sessions...")
+    from routes.sessions import sessions_bp
 
     logger.info("✅ Todos os blueprints importados com sucesso!")
 
@@ -119,6 +122,7 @@ def create_app():
     # app.register_blueprint(html_report_bp, url_prefix='/html_report')  # COMENTADO - módulo não existe
     # app.register_blueprint(mcp_bp, url_prefix='/mcp')  # COMENTADO - módulo não existe
     app.register_blueprint(enhanced_workflow_bp, url_prefix='/api')
+    app.register_blueprint(sessions_bp, url_prefix='/api')
 
     @app.route('/')
     def index():

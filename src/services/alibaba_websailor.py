@@ -3000,8 +3000,8 @@ class AlibabaWebSailorAgent:
     def __init__(self):
         self.viral_image_finder = ViralImageFinder()
         self.auto_save_manager = AutoSaveManager()
-        self.enabled = True  # Adicionar atributo enabled
-        logger.info("🌐 Alibaba WebSailor Agent inicializado")
+        self.enabled = True  # Sempre habilitado
+        logger.info("🌐 Alibaba WebSailor Agent FORÇADAMENTE inicializado e HABILITADO")
     
     def _extract_intelligent_content(self, url: str, title: str, description: str, context: Dict[str, Any]) -> Dict[str, Any]:
         """MÉTODO CRÍTICO: Extrai conteúdo real inteligente das páginas"""

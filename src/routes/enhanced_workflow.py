@@ -588,20 +588,23 @@ def get_workflow_status(session_id):
         }
         # Verifica se etapa 1 foi concluída
         if os.path.exists(f"analyses_data/{session_id}/relatorio_coleta.md") or \
-           os.path.exists(f"analyses_data/workflow/{session_id}/etapa1_concluida.json") or \
            os.path.exists(f"analyses_data/workflow/{session_id}/etapa1_concluida_full_workflow.json"):
             status["step_status"]["step1"] = "completed"
             status["current_step"] = 1
             status["progress_percentage"] = 33
         # Verifica se etapa 2 foi concluída
-        if os.path.exists(f"analyses_data/workflow/{session_id}/etapa2_concluida.json") or \
-           os.path.exists(f"analyses_data/workflow/{session_id}/etapa2_concluida_full_workflow.json"):
+        etapa2_file1 = f"analyses_data/workflow/{session_id}/etapa2_concluida_full_workflow.json"
+        etapa2_file2 = f"analyses_data/workflow/{session_id}/etapa2_concluida.json"
+        
+        if os.path.exists(etapa2_file1) or os.path.exists(etapa2_file2):
             status["step_status"]["step2"] = "completed"
             status["current_step"] = 2
             status["progress_percentage"] = 66
+            logger.info(f"✅ Etapa 2 detectada como concluída para sessão {session_id}")
+            logger.info(f"   - Arquivo 1 existe: {os.path.exists(etapa2_file1)}")
+            logger.info(f"   - Arquivo 2 existe: {os.path.exists(etapa2_file2)}")
         # Verifica se etapa 3 foi concluída
         if os.path.exists(f"analyses_data/{session_id}/relatorio_final.md") or \
-           os.path.exists(f"analyses_data/workflow/{session_id}/etapa3_concluida.json") or \
            os.path.exists(f"analyses_data/workflow/{session_id}/etapa3_concluida_full_workflow.json"):
             status["step_status"]["step3"] = "completed"
             status["current_step"] = 3

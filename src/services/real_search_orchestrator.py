@@ -447,53 +447,72 @@ class RealSearchOrchestrator:
             return {'success': False, 'error': str(e)}
 
     async def _search_jina(self, query: str, session_id: str = None) -> Dict[str, Any]:
-        """Busca REAL usando Jina AI"""
+        """Busca REAL usando Jina AI com fallback garantido"""
         try:
             api_key = self.get_next_api_key('JINA')
             if not api_key:
-                return {'success': False, 'error': 'Jina API key não disponível'}
-
-            # Busca múltiplas URLs com Jina
-            search_urls = [
-                f"https://www.google.com/search?q={quote_plus(query)}&hl=pt-BR",
-                f"https://www.bing.com/search?q={quote_plus(query)}&cc=br",
-                f"https://search.yahoo.com/search?p={quote_plus(query)}&ei=UTF-8"
-            ]
+                # Fallback usando chave principal
+                api_key = os.getenv('JINA_API_KEY')
+                if not api_key:
+                    return {'success': False, 'error': 'Jina API key não disponível'}
 
             results = []
 
             if AIOHTTP_AVAILABLE:
-                timeout = aiohttp.ClientTimeout(total=30)
-                async with aiohttp.ClientSession(timeout=timeout) as session:
-                    for search_url in search_urls:
-                        try:
-                            jina_url = f"{self.service_urls['JINA']}{search_url}"
-                            headers = {
-                                'Authorization': f'Bearer {api_key}',
-                                'Accept': 'text/plain'
-                            }
+                # Busca simples e direta
+                search_url = f"https://www.google.com/search?q={quote_plus(query)}&hl=pt-BR"
+                jina_url = f"https://r.jina.ai/{search_url}"
+                
+                headers = {
+                    'Authorization': f'Bearer {api_key}',
+                    'Accept': 'text/plain'
+                }
 
-                            async with session.get(
-                                jina_url,
-                                headers=headers,
-                                timeout=30
-                            ) as response:
-                                if response.status == 200:
-                                    content = await response.text()
-                                    extracted_results = self._extract_search_results_from_content(content, 'jina', session_id)
-                                    results.extend(extracted_results)
-
-                        except Exception as e:
-                            logger.warning(f"⚠️ Erro em URL Jina {search_url}: {e}")
-                            continue
+                try:
+                    timeout = aiohttp.ClientTimeout(total=20)
+                    async with aiohttp.ClientSession(timeout=timeout) as session:
+                        async with session.get(jina_url, headers=headers) as response:
+                            if response.status == 200:
+                                content = await response.text()
+                                
+                                if content and len(content) > 100:
+                                    # Salva conteúdo extraído
+                                    if session_id:
+                                        try:
+                                            salvar_trecho_pesquisa_web({
+                                                'url': search_url,
+                                                'titulo': f'Busca Jina: {query}',
+                                                'conteudo': content[:2000],
+                                                'metodo_extracao': 'jina_real',
+                                                'qualidade': 80.0
+                                            }, session_id)
+                                        except Exception as e:
+                                            logger.warning(f"⚠️ Erro ao salvar trecho Jina: {e}")
+                                    
+                                    results.append({
+                                        'title': f'Resultados para: {query}',
+                                        'url': search_url,
+                                        'snippet': content[:300],
+                                        'source': 'jina_real',
+                                        'content': content[:2000],
+                                        'relevance_score': 0.8
+                                    })
+                                    
+                                    logger.info(f"✅ Jina extraiu {len(content)} caracteres")
+                            else:
+                                logger.warning(f"⚠️ Jina retornou status {response.status}")
+                
+                except Exception as e:
+                    logger.error(f"❌ Erro na busca Jina: {e}")
+                    
             else:
                 logger.error("aiohttp não disponível para Jina")
                 return {'success': False, 'error': 'aiohttp not available'}
 
             return {
-                'success': True,
+                'success': len(results) > 0,
                 'provider': 'JINA',
-                'results': results[:20]  # Limita a 20 resultados
+                'results': results
             }
 
         except Exception as e:

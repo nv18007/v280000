@@ -203,43 +203,93 @@ class MassiveSearchEngine:
         return list(set(base_queries + publico_queries + expanded_queries)) # Remove duplicatas
 
     async def _search_alibaba_websailor(self, query: str, session_id: str) -> Optional[Dict[str, Any]]:
-        """Busca usando ALIBABA WebSailor - FOCO EM TEXTO"""
+        """Busca usando ALIBABA WebSailor com fallback simplificado"""
         try:
-            logger.info(f"🌐 ALIBABA WebSailor executando busca TEXTUAL: {query}")
+            logger.info(f"🌐 Tentando ALIBABA WebSailor para: {query}")
 
-            # FOCO PRINCIPAL: NAVEGAÇÃO PARA EXTRAIR TEXTO
-            navigation_result = await self.websailor.navigate_and_research_deep(
-                query=query,
-                context={'session_id': session_id, 'extract_text_only': True},
-                max_pages=8,  # Reduzido para focar em qualidade
-                depth_levels=2,
-                session_id=session_id
-            )
+            # Tenta usar o websailor se disponível
+            if self.websailor and hasattr(self.websailor, 'navigate_and_research_deep'):
+                try:
+                    navigation_result = await asyncio.wait_for(
+                        self.websailor.navigate_and_research_deep(
+                            query=query,
+                            context={'session_id': session_id},
+                            max_pages=3,
+                            depth_levels=1,
+                            session_id=session_id
+                        ),
+                        timeout=30.0
+                    )
+                    
+                    if navigation_result:
+                        logger.info(f"✅ ALIBABA WebSailor executado com sucesso")
+                        return {
+                            'query': query,
+                            'api': 'alibaba_websailor',
+                            'timestamp': datetime.now().isoformat(),
+                            'navigation_data': navigation_result,
+                            'source': 'ALIBABA_WEBSAILOR_SUCCESS',
+                            'success': True
+                        }
+                
+                except asyncio.TimeoutError:
+                    logger.warning("⚠️ Timeout no Alibaba WebSailor")
+                except Exception as e:
+                    logger.warning(f"⚠️ Erro no Alibaba WebSailor: {e}")
             
-            # Conta o texto extraído
-            texto_extraido = 0
-            if navigation_result and isinstance(navigation_result, dict):
-                conteudo = navigation_result.get('conteudo_consolidado', {})
-                if conteudo:
-                    textos = conteudo.get('textos_principais', [])
-                    texto_extraido = sum(len(str(texto)) for texto in textos)
-
-            logger.info(f"✅ ALIBABA WebSailor: {texto_extraido:,} caracteres de texto extraído")
-
+            # FALLBACK: Busca simples usando APIs disponíveis
+            logger.info(f"🔄 Usando fallback para Alibaba WebSailor")
+            
+            # Tenta usar Jina como fallback
+            jina_key = os.getenv('JINA_API_KEY')
+            if jina_key:
+                try:
+                    import aiohttp
+                    search_url = f"https://www.google.com/search?q={query.replace(' ', '+')}"
+                    jina_url = f"https://r.jina.ai/{search_url}"
+                    
+                    headers = {
+                        'Authorization': f'Bearer {jina_key}',
+                        'Accept': 'text/plain'
+                    }
+                    
+                    timeout = aiohttp.ClientTimeout(total=15)
+                    async with aiohttp.ClientSession(timeout=timeout) as session:
+                        async with session.get(jina_url, headers=headers) as response:
+                            if response.status == 200:
+                                content = await response.text()
+                                
+                                return {
+                                    'query': query,
+                                    'api': 'alibaba_websailor_fallback',
+                                    'timestamp': datetime.now().isoformat(),
+                                    'fallback_data': content[:2000],
+                                    'source': 'ALIBABA_WEBSAILOR_FALLBACK',
+                                    'success': True
+                                }
+                                
+                except Exception as e:
+                    logger.warning(f"⚠️ Fallback Jina falhou: {e}")
+            
             return {
                 'query': query,
                 'api': 'alibaba_websailor',
                 'timestamp': datetime.now().isoformat(),
-                'navigation_data': navigation_result,
-                'texto_stats': {
-                    'caracteres_extraidos': texto_extraido,
-                    'paginas_navegadas': navigation_result.get('total_paginas_navegadas', 0) if navigation_result else 0
-                },
-                'source': 'ALIBABA_WEBSAILOR_TEXTUAL'
+                'error': 'Não foi possível executar busca',
+                'source': 'ALIBABA_WEBSAILOR_FAILED',
+                'success': False
             }
+            
         except Exception as e:
-            logger.error(f"❌ ALIBABA WebSailor falhou: {e}")
-            return None
+            logger.error(f"❌ ALIBABA WebSailor falhou completamente: {e}")
+            return {
+                'query': query,
+                'api': 'alibaba_websailor',
+                'timestamp': datetime.now().isoformat(),
+                'error': str(e),
+                'source': 'ALIBABA_WEBSAILOR_ERROR',
+                'success': False
+            }
 
     async def _search_real_orchestrator(self, query: str, session_id: str) -> Optional[Dict[str, Any]]:
         """Busca usando Real Search Orchestrator - SISTEMA PRINCIPAL"""
